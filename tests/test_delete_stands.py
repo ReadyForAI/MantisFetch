@@ -91,6 +91,31 @@ async def test_a_write_already_on_its_way_does_not_undo_the_delete(
     assert _scratch_is_empty(docs_dir), "a refusal stranded its upload"
 
 
+async def test_a_write_queued_for_a_slot_is_told_deleted_not_busy(
+    docs_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With every parse slot taken, the write used to be answered 429 with a
+    Retry-After of up to 300 s — past the grace, so the retry recreated the
+    document (Grok, PR #348)."""
+    monkeypatch.setenv("MANTISFETCH_PARSE_QUEUE_MAX_WAIT_SEC", "0")
+    entered, release = _held_before_the_lock(monkeypatch)
+    taken = 0
+    async with _client() as client:
+        write = asyncio.create_task(_parse(client, "DOC-808"))
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        await client.delete("/library/DOC-808")
+        try:
+            while not dr._parse_sem.locked():
+                await dr._parse_sem.acquire()
+                taken += 1
+            release.set()
+            response = await asyncio.wait_for(write, timeout=10)
+        finally:
+            for _ in range(taken):
+                dr._parse_sem.release()
+    _refused(response, "DOC-808")
+
+
 async def test_a_write_sent_just_after_the_delete_is_refused(docs_dir: Path) -> None:
     """Window 2: the caller deleted from the library and had not yet removed its
     staging copy, which a fallback parse then read and sent."""

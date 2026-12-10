@@ -5953,6 +5953,10 @@ async def api_parse_doc(
             _doc_id_lock_within(
                 d_id_lock, budget_seconds=budget_seconds, t_entry=t_entry, estimate=estimate
             ) as queued_since,
+            # Under the lock, before the slot wait: a queued write must not be
+            # answered 429 / budget 422 after a delete it lost to, since its
+            # retry could land past the grace (Grok, PR #348).
+            _unless_deleted(d_id if doc_id else None, t_entry),
             _parse_slot(
                 budget_seconds=budget_seconds,
                 t_entry=t_entry,
@@ -5968,8 +5972,6 @@ async def api_parse_doc(
             # before either had written a manifest, then one acquired the
             # lock and wrote — the second must not silently overwrite.
             if doc_id:
-                # A delete that took the lock first was confirmed to its caller.
-                _refuse_deleted_doc_id(d_id, t_entry)
                 exists_now = _doc_exists_anywhere(docs_dir, d_id)
                 if exists_now and not replace:
                     raise HTTPException(
@@ -7103,6 +7105,13 @@ def _refuse_deleted_doc_id(doc_id: str | None, t_entry: float) -> None:
             ),
         },
     )
+
+
+@contextlib.asynccontextmanager
+async def _unless_deleted(doc_id: str | None, t_entry: float) -> AsyncGenerator[None, None]:
+    """`_refuse_deleted_doc_id` as a step between two context managers."""
+    _refuse_deleted_doc_id(doc_id, t_entry)
+    yield
 
 
 async def _delete_document_locked(
