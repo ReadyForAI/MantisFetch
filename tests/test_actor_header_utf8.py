@@ -47,8 +47,15 @@ def test_bytes_that_are_not_utf8_are_dropped_and_said_so(caplog) -> None:
     assert "not UTF-8" in caplog.text
 
 
+def test_utf8_inside_the_latin1_range_reads_back_too() -> None:
+    assert actor_from_headers(_asgi_headers("human:José".encode())) == ("human:José", None)
+
+
 def test_a_plain_mapping_that_already_holds_text_is_used_as_is() -> None:
+    """``José`` fits in Latin-1, so guessing the source from the value would
+    read it as broken wire bytes and drop it (Grok, PR #347)."""
     assert actor_from_headers({ACTOR_HEADER: WHO}) == (WHO, None)
+    assert actor_from_headers({ACTOR_HEADER: "human:José"}) == ("human:José", None)
 
 
 def test_rest_parse_records_the_identity_as_sent(client) -> None:

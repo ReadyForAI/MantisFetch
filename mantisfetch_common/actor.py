@@ -28,6 +28,8 @@ import logging
 import os
 from collections.abc import Mapping
 
+from starlette.datastructures import Headers
+
 logger = logging.getLogger(__name__)
 
 # SharedSpecs IRP 20261003-council-topic-materials D1. Default off: a standard
@@ -51,12 +53,12 @@ Actor = tuple[str | None, str | None]
 def _lookup(headers: Mapping[str, str] | None, name: str) -> str | None:
     """Case-insensitive header fetch; a blank value counts as absent.
 
-    The senders put UTF-8 on the wire, and an ASGI server hands each value over
-    decoded as Latin-1, so ``human:张三`` arrives as mojibake (#346). Encoding it
-    back to Latin-1 recovers the bytes; those are then read as UTF-8. A value
-    with characters Latin-1 cannot hold was never a decoded header — it came from
-    a plain mapping already as text — and is used as it is. Bytes that are not
-    UTF-8 are dropped with a warning, the same as any other malformed value.
+    The senders put UTF-8 on the wire, and Starlette's ``Headers`` hands each
+    value over decoded as Latin-1, so ``human:张三`` arrives as mojibake (#346).
+    For those, encoding back to Latin-1 recovers the bytes, which are then read
+    as UTF-8; bytes that are not UTF-8 are dropped with a warning, the same as
+    any other malformed value. Any other mapping already holds text and is used
+    as it is — its value cannot be told apart from mojibake by looking at it.
     """
     if not headers:
         return None
@@ -70,11 +72,8 @@ def _lookup(headers: Mapping[str, str] | None, name: str) -> str | None:
     if value is None:
         return None
     value = str(value)
-    try:
+    if isinstance(headers, Headers):
         raw = value.encode("latin-1")
-    except UnicodeEncodeError:
-        pass
-    else:
         try:
             value = raw.decode("utf-8")
         except UnicodeDecodeError:
