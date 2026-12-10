@@ -7081,8 +7081,9 @@ def _record_delete(doc_id: str) -> None:
 def _refuse_deleted_doc_id(doc_id: str | None, t_entry: float) -> None:
     """410 if a REST delete of ``doc_id`` makes this write stale.
 
-    Only an explicit doc_id is checked: an assigned one cannot belong to a
-    document someone has just deleted.
+    Only an explicit doc_id is checked: that is how a writer names one
+    particular document. An id the library picks — a counter, or a filename
+    under id_strategy=source_filename — is the library's to hand out again.
     """
     if not doc_id:
         return

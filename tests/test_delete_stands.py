@@ -136,14 +136,33 @@ async def test_after_the_grace_the_id_can_be_used_again(
     assert response.status_code == 200, response.text
 
 
-async def test_an_assigned_id_is_never_refused(docs_dir: Path) -> None:
+async def test_an_id_the_library_picks_is_not_refused(docs_dir: Path) -> None:
+    """source_filename hands the same id back after a delete; only a caller that
+    pinned the id is naming the deleted document."""
+    upload = ("invoice-2024.txt", b"A short note about invoices.", "text/plain")
     async with _client() as client:
-        first = await _parse(client, None)
-        doc_id = first.json()["doc_id"]
-        await client.delete(f"/library/{doc_id}")
-        second = await _parse(client, None)
+        first = await _parse(client, None, file=upload, id_strategy="source_filename")
+        assert first.json()["doc_id"] == "invoice-2024", first.text
+        await client.delete("/library/invoice-2024")
+        second = await _parse(client, None, file=upload, id_strategy="source_filename")
     assert second.status_code == 200, second.text
-    assert second.json()["doc_id"] != doc_id
+    assert second.json()["doc_id"] == "invoice-2024"
+
+
+async def test_it_is_refused_before_waiting_for_the_lock(
+    docs_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Refused up front, not after a wait whose own refusal (429, or a budget
+    422) would tell the caller to try again."""
+    monkeypatch.setenv("MANTISFETCH_PARSE_QUEUE_MAX_WAIT_SEC", "0")
+    async with _client() as client:
+        await client.delete("/library/DOC-807")
+        lock = asyncio.Lock()
+        dr._doc_id_parse_locks["DOC-807"] = lock
+        async with lock:
+            response = await _parse(client, "DOC-807")
+    _refused(response, "DOC-807")
+    assert _scratch_is_empty(docs_dir)
 
 
 async def test_the_retention_sweep_does_not_refuse_later_writes(docs_dir: Path) -> None:
