@@ -74,7 +74,7 @@ def test_only_the_two_identity_headers_travel() -> None:
     """The MCP server passes these through to the sub-apps; the caller's own
     credentials must never ride along on that hop."""
     out = forwardable_headers({**HUMAN, "Authorization": "Bearer s3cret", "Host": "x"})
-    assert out == HUMAN
+    assert out == {k: v.encode() for k, v in HUMAN.items()}
 
 
 def test_actor_label_names_the_caller_or_says_unknown() -> None:
@@ -215,7 +215,7 @@ def test_mcp_doc_parse_forwards_the_identity_and_not_the_credentials(monkeypatch
         mm.doc_parse(content_b64=base64.b64encode(b"# hi").decode(), filename="n.md", ctx=ctx)
     )
     assert seen["path"] == "/parse"
-    assert seen["headers"] == HUMAN
+    assert seen["headers"] == {k: v.encode() for k, v in HUMAN.items()}
 
 
 def test_mcp_web_capture_forwards_the_identity_and_not_the_credentials(monkeypatch) -> None:
@@ -231,7 +231,7 @@ def test_mcp_web_capture_forwards_the_identity_and_not_the_credentials(monkeypat
     ctx = SimpleNamespace(headers={**HUMAN, "Authorization": "Bearer s3cret"})
     asyncio.run(mm.web_capture(url="https://example.com", ctx=ctx))
     assert seen["path"] == "/capture"
-    assert seen["headers"] == HUMAN
+    assert seen["headers"] == {k: v.encode() for k, v in HUMAN.items()}
 
 
 def test_mcp_tool_called_without_a_context_sends_no_identity(monkeypatch) -> None:

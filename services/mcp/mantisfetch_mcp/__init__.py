@@ -253,7 +253,7 @@ def _unwrap(resp: httpx.Response) -> Any:
 
 
 async def _web_post(
-    path: str, payload: dict[str, Any], headers: dict[str, str] | None = None
+    path: str, payload: dict[str, Any], headers: dict[str, bytes] | None = None
 ) -> Any:
     return _unwrap(await _web_client.post(path, json=payload, headers=headers))
 
@@ -261,18 +261,18 @@ async def _web_post(
 async def _doc_get(
     path: str,
     params: dict[str, Any] | None = None,
-    headers: dict[str, str] | None = None,
+    headers: dict[str, bytes] | None = None,
 ) -> Any:
     return _unwrap(await _doc_client.get(path, params=params, headers=headers))
 
 
 async def _doc_post(
-    path: str, payload: dict[str, Any], headers: dict[str, str] | None = None
+    path: str, payload: dict[str, Any], headers: dict[str, bytes] | None = None
 ) -> Any:
     return _unwrap(await _doc_client.post(path, json=payload, headers=headers))
 
 
-def _actor_headers(ctx: Context | None) -> dict[str, str]:
+def _actor_headers(ctx: Context | None) -> dict[str, bytes]:
     """The caller's identity headers, to pass through on a write.
 
     This server is a front-end over the two sub-apps; what they record as
