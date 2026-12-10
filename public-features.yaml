@@ -141,7 +141,7 @@ features:
     status: shipped
     since: "2026-09-09"
     updated: "2026-12-10"
-    evidence: ["https://github.com/ReadyForAI/MantisFetch/pull/275", "tests/test_delete_stands.py"]
+    evidence: ["https://github.com/ReadyForAI/MantisFetch/pull/275", "https://github.com/ReadyForAI/MantisFetch/pull/348"]
     do_not_claim:
       - "上传人信息不是鉴权：调用方报什么就记什么"
 
