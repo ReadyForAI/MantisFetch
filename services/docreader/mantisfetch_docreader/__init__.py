@@ -5953,9 +5953,9 @@ async def api_parse_doc(
             _doc_id_lock_within(
                 d_id_lock, budget_seconds=budget_seconds, t_entry=t_entry, estimate=estimate
             ) as queued_since,
-            # Under the lock, before the slot wait: a queued write must not be
-            # answered 429 / budget 422 after a delete it lost to, since its
-            # retry could land past the grace (Grok, PR #348).
+            # Under the lock and before the slot wait: a write that a recorded
+            # delete has made stale is told so now, not answered 429 / budget
+            # 422 after queueing, which would invite a retry past the grace.
             _unless_deleted(d_id if doc_id else None, t_entry),
             _parse_slot(
                 budget_seconds=budget_seconds,

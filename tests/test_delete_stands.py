@@ -94,9 +94,9 @@ async def test_a_write_already_on_its_way_does_not_undo_the_delete(
 async def test_a_write_queued_for_a_slot_is_told_deleted_not_busy(
     docs_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """With every parse slot taken, the write used to be answered 429 with a
-    Retry-After of up to 300 s — past the grace, so the retry recreated the
-    document (Grok, PR #348)."""
+    """The delete is recorded while the write is still on its way. With every
+    parse slot taken, checking only after the slot wait answered 429 with a
+    Retry-After, and a retry after the grace recreated the document."""
     monkeypatch.setenv("MANTISFETCH_PARSE_QUEUE_MAX_WAIT_SEC", "0")
     entered, release = _held_before_the_lock(monkeypatch)
     taken = 0
