@@ -49,7 +49,15 @@ Actor = tuple[str | None, str | None]
 
 
 def _lookup(headers: Mapping[str, str] | None, name: str) -> str | None:
-    """Case-insensitive header fetch; a blank value counts as absent."""
+    """Case-insensitive header fetch; a blank value counts as absent.
+
+    The senders put UTF-8 on the wire, and an ASGI server hands each value over
+    decoded as Latin-1, so ``human:张三`` arrives as mojibake (#346). Encoding it
+    back to Latin-1 recovers the bytes; those are then read as UTF-8. A value
+    with characters Latin-1 cannot hold was never a decoded header — it came from
+    a plain mapping already as text — and is used as it is. Bytes that are not
+    UTF-8 are dropped with a warning, the same as any other malformed value.
+    """
     if not headers:
         return None
     value = headers.get(name)
@@ -61,7 +69,18 @@ def _lookup(headers: Mapping[str, str] | None, name: str) -> str | None:
                 break
     if value is None:
         return None
-    value = str(value).strip()
+    value = str(value)
+    try:
+        raw = value.encode("latin-1")
+    except UnicodeEncodeError:
+        pass
+    else:
+        try:
+            value = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            logger.warning("ignoring %s value that is not UTF-8: %r", name, raw)
+            return None
+    value = value.strip()
     return value or None
 
 
@@ -111,15 +130,17 @@ def actor_label(actor: Actor | None) -> str:
     return created_by or created_via or "unknown"
 
 
-def forwardable_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
+def forwardable_headers(headers: Mapping[str, str] | None) -> dict[str, bytes]:
     """The identity headers present on ``headers``, ready to send onward.
 
     For a front-end (the MCP server) that calls the document store on the
     caller's behalf: only these two travel; the caller's own credentials do not.
+    The values are UTF-8 bytes because httpx encodes a ``str`` header as ASCII
+    and would refuse a non-ASCII identity outright (#346).
     """
-    out: dict[str, str] = {}
+    out: dict[str, bytes] = {}
     for name in FORWARDED_HEADERS:
         value = _lookup(headers, name)
         if value is not None:
-            out[name] = value
+            out[name] = value.encode("utf-8")
     return out
