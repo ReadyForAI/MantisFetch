@@ -257,6 +257,7 @@ curl -X POST http://localhost:9898/doc/parse \
 - `generate_summary=false` 只提取文本和表格，不调用 LLM，速度更快但没有摘要
 - 未传 `content_type` 时默认入库到 `General`；调用方已明确业务类别时传 `Contract`、`Bid` 或 `Knowledge`
 - 显式传入已存在的 `doc_id` 会返回 `409`，除非 `replace=true`；不传 `doc_id` 则总是拿到新的自增 id。该冲突在流式接收 body 之前就检查，因此被拒的上传不浪费磁盘
+- 显式 `doc_id` 经 `DELETE /doc/library/{doc_id}` 删除后，上传早于删除、或在删除后 60 秒内到达的，返回 `410`，`error: "doc_id_deleted"`；删除时库里本来没有这份文档、或带了 `replace=true` 也一样。删除以此为准：按已删除处理，不要重试
 - `metadata` 必须是 JSON object；嵌套对象会保留在 manifest 中，而浅层标量字段可用于 `/doc/library/search` 过滤
 - `source_ref` 指向文档目录内保存的上传原件，前提是 `MANTISFETCH_STORE_SOURCE_FILES=true`
 - 大文件（100+ 页 PDF）解析可能需要 30–60 秒，Agent 应设置更长的超时

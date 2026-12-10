@@ -257,6 +257,7 @@ Response example:
 - `generate_summary=false` extracts text and tables only without calling LLM — faster but no summary
 - `content_type` defaults to `General` when omitted; pass `Contract`, `Bid`, or `Knowledge` when the caller already knows the business category
 - Passing an explicit `doc_id` that already exists returns `409` unless `replace=true`; omit `doc_id` to always get a fresh auto-incremented one. The conflict is checked before the body is streamed, so a rejected upload wastes no disk
+- An explicit `doc_id` deleted through `DELETE /doc/library/{doc_id}` returns `410` with `error: "doc_id_deleted"` when the upload arrived before the delete or within 60 seconds after it — even when the delete found nothing to remove and even with `replace=true`. The delete stands: treat the document as deleted and do not retry
 - `metadata` should be a JSON object; nested objects are preserved in manifest, while shallow scalar fields are available for filtering in `/doc/library/search`
 - `source_ref` points to the stored upload inside the document directory when `MANTISFETCH_STORE_SOURCE_FILES=true`
 - Large files (100+ page PDFs) may take 30–60 seconds to parse — Agents should set a longer timeout
