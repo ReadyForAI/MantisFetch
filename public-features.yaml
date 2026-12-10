@@ -136,11 +136,12 @@ features:
       - "不是对所有文件都能秒级判断：非 PDF、打不开的 PDF、不需要 OCR 的 PDF 不做预估"
 
   - id: library-ownership-retention
-    fact: "每次写入记录上传人与经手 Agent（来自请求头，只记录不校验）；删除留审计日志；可选按天数自动清理文档库（MANTISFETCH_LIBRARY_RETENTION_DAYS，默认关）"
+    fact: "每次写入记录上传人与经手 Agent（来自请求头，只记录不校验）；删除留审计日志；REST 删除确认后，指定同一 doc_id、在删除前或删除后 60 秒内到达的写入一律以 410 doc_id_deleted 拒绝，删除时库里本无该文档也一样；可选按天数自动清理文档库（MANTISFETCH_LIBRARY_RETENTION_DAYS，默认关）"
     visibility: ask
     status: shipped
     since: "2026-09-09"
-    evidence: ["https://github.com/ReadyForAI/MantisFetch/pull/275"]
+    updated: "2026-12-10"
+    evidence: ["https://github.com/ReadyForAI/MantisFetch/pull/275", "tests/test_delete_stands.py"]
     do_not_claim:
       - "上传人信息不是鉴权：调用方报什么就记什么"
 

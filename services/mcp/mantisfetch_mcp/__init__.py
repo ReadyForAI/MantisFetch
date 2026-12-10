@@ -857,7 +857,8 @@ async def doc_parse(
     when that misses. A 409 "already exists" from this call means it is already in
     the library — stop and read it by doc_id; do NOT pass replace= or mint a new
     id. A "passed its staging TTL" error means the attachment expired: ask the user
-    to re-upload.
+    to re-upload. A 410 doc_id_deleted means it was just deleted: treat it as
+    gone and do not retry.
 
     Markdown and images have no parser here and are refused by this call. Pass
     store_only=true to store one as-is instead (.md / .png / .jpg / .jpeg / .gif

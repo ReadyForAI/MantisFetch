@@ -37,6 +37,15 @@ def _hermetic_mcp_token(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _forget_deletes() -> None:
+    """A delete refuses same-doc_id writes for a while after it (#345); one test's
+    DELETE must not refuse the next test's parse of the same fixture id."""
+    docreader = sys.modules.get("mantisfetch_docreader")
+    if docreader is not None:
+        docreader._deleted_at.clear()
+
+
+@pytest.fixture(autouse=True)
 def _hermetic_llm_model(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pin MANTISFETCH_LLM_MODEL per test — the other half of the .env leak above.
 

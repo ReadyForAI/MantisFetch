@@ -5137,6 +5137,7 @@ async def _store_only_ingest(
         # Same TOCTOU recheck the parse path makes: two concurrent same-id
         # requests both saw the id as free before either had written.
         if doc_id:
+            _refuse_deleted_doc_id(d_id, t_entry)
             exists_now = _doc_exists_anywhere(docs_dir, d_id)
             if exists_now and not replace:
                 raise _doc_id_conflict(docs_dir, doc_id, store_only=True)
@@ -5798,6 +5799,9 @@ async def api_parse_doc(
     # returns the input verbatim for explicit ids, so the existence check
     # doesn't need d_id. Catching this here means a conflicting upload can't
     # waste disk + `_upload_sem` writing a scratch file just to be 409'd.
+    # A just-deleted id is refused here too, ahead of any queue whose wait
+    # could end in a budget refusal instead; the lock re-checks it (#345).
+    _refuse_deleted_doc_id(doc_id, t_entry)
     will_replace = bool(doc_id and _doc_exists_anywhere(docs_dir, doc_id))
     if will_replace and replace:
         _reject_unowned_replace(docs_dir, str(doc_id), actor)
@@ -5964,6 +5968,8 @@ async def api_parse_doc(
             # before either had written a manifest, then one acquired the
             # lock and wrote — the second must not silently overwrite.
             if doc_id:
+                # A delete that took the lock first was confirmed to its caller.
+                _refuse_deleted_doc_id(d_id, t_entry)
                 exists_now = _doc_exists_anywhere(docs_dir, d_id)
                 if exists_now and not replace:
                     raise HTTPException(
@@ -7049,6 +7055,55 @@ def _created_before(provenance: dict[str, Any], cutoff: datetime) -> bool:
     return created < cutoff
 
 
+# A confirmed DELETE has to stay confirmed (#345). A /parse that pinned the
+# same doc_id and was already on its way — upload streaming, queued, or read
+# by the MCP server from a staging file the caller had not removed yet — used
+# to take the lock after the delete and create the document again. So a REST
+# delete records when it happened, even one that found nothing to delete, and a
+# write for that doc_id that arrived before it, or within the grace after it,
+# is refused. The grace covers what the arrival time cannot see: the time
+# before it, spent receiving the body, and the caller's own cleanup after the
+# delete. In memory, because a restart ends every in-flight parse anyway.
+_DELETE_GRACE_SECONDS = 60.0
+# Far longer than anything can sit between arriving and taking the lock.
+_DELETE_RECORD_SECONDS = 24 * 3600.0
+_deleted_at: dict[str, float] = {}
+
+
+def _record_delete(doc_id: str) -> None:
+    """Remember that ``doc_id`` was deleted now. Call under its per-doc lock."""
+    now = time.monotonic()
+    for stale in [k for k, at in _deleted_at.items() if now - at > _DELETE_RECORD_SECONDS]:
+        del _deleted_at[stale]
+    _deleted_at[doc_id] = now
+
+
+def _refuse_deleted_doc_id(doc_id: str | None, t_entry: float) -> None:
+    """410 if a REST delete of ``doc_id`` makes this write stale.
+
+    Only an explicit doc_id is checked: an assigned one cannot belong to a
+    document someone has just deleted.
+    """
+    if not doc_id:
+        return
+    deleted_at = _deleted_at.get(doc_id)
+    if deleted_at is None or t_entry >= deleted_at + _DELETE_GRACE_SECONDS:
+        return
+    raise HTTPException(
+        410,
+        {
+            "error": "doc_id_deleted",
+            "doc_id": doc_id,
+            "message": (
+                f"{doc_id} was deleted from the library while this write was on its "
+                f"way, or within {_DELETE_GRACE_SECONDS:g}s before it arrived. The "
+                f"write is refused so the delete stands: treat the document as "
+                f"deleted and do not retry."
+            ),
+        },
+    )
+
+
 async def _delete_document_locked(
     docs_dir: Path,
     doc_id: str,
@@ -7095,6 +7150,9 @@ async def _delete_document_locked(
             )
             return False
         removed = await loop.run_in_executor(None, _delete_doc_serialized, docs_dir, doc_id)
+        # Only a caller is told "deleted"; the retention sweep tells no one.
+        if trigger == "rest":
+            _record_delete(doc_id)
     # SharedSpecs IRP 20260908 D6: the library-side audit line, the dual of the
     # one Harness writes for its own deletes. Every field on one line, so the
     # deletes no writer sees — an Agent's capture, a Channel attachment — are
@@ -7119,8 +7177,12 @@ async def delete_document(doc_id: str, request: Request):
 
     Idempotent — deleting a doc_id that isn't in the library succeeds (200,
     deleted=false) rather than 404, so a caller's retries and periodic GC sweeps
-    are side-effect-free (a doc already gone stays a success). Drives the chat
-    attachment lifecycle (session archive/reset delete + retention sweep)."""
+    are safe (a doc already gone stays a success). Drives the chat
+    attachment lifecycle (session archive/reset delete + retention sweep).
+
+    Either way the delete stands: a /parse pinning this doc_id that arrived
+    before it, or within a short grace after it, is refused with 410
+    ``doc_id_deleted`` instead of creating the document again (#345)."""
     _validate_doc_id(doc_id)
     removed = await _delete_document_locked(
         _get_docs_dir(), doc_id, actor=actor_from_headers(request.headers), trigger="rest"
