@@ -1,6 +1,6 @@
 # Pinned by digest (a multi-arch index) so the same tag builds on the same base;
 # scripts/refresh_base_image.sh moves it, weekly via deps-refresh.yml.
-FROM python:3.11-slim-trixie@sha256:b7a9e5f6a93d6d4a31f129bbd4bdee69efccb6ded0fb230d78aafaf37af98377
+FROM python:3.11-slim-trixie@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 WORKDIR /app
 
